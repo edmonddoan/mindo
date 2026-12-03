@@ -223,8 +223,9 @@
       const themeStyle = `--node-bg:${style.background};--node-border:${style.border};--node-ink:${style.ink};--node-accent:${style.accent};--node-line-height:${d.lineHeight}px`;
       const fontStyle = `font-family:${style.family};font-size:${style.size}px;font-weight:${style.weight};font-style:${style.italic ? 'italic' : 'normal'}`;
       const text = d.lines.map(line => `<span class="node-line">${esc(line)}</span>`).join('');
-      return `<div class="node ${isRoot ? 'root-node' : isMain ? 'main-node' : ''} ${selection.has(n.id) ? 'selected' : ''} shape-${n.shape}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.text)}. Double-click to edit" aria-pressed="${selection.has(n.id)}" style="${boxStyle};${themeStyle};${fontStyle}">
-        ${isRoot ? icon('spark','root-spark') : ''}<span class="node-text">${text}</span>${n.note ? icon('note','node-note') : ''}
+      const hasNote = Boolean(n.note?.trim());
+      return `<div class="node ${isRoot ? 'root-node' : isMain ? 'main-node' : ''} ${selection.has(n.id) ? 'selected' : ''} shape-${n.shape}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.text)}. ${hasNote ? 'Has a note. ' : ''}Double-click to edit" aria-pressed="${selection.has(n.id)}" style="${boxStyle};${themeStyle};${fontStyle}">
+        ${isRoot ? icon('spark','root-spark') : ''}<span class="node-text">${text}</span>${hasNote ? '<span class="node-note" aria-hidden="true" title="Has a note"></span>' : ''}
         <button class="add-node" aria-label="Add child to ${esc(n.text)}" title="Add child idea">${icon('plus')}</button>
       </div>`;
     }).join('');
@@ -310,8 +311,19 @@
     paint(0);
     layoutMotion = { paint, frame: requestAnimationFrame(tick) };
   }
+  function mapOptions(item, popoverId) {
+    return `<button type="button" class="icon-button map-options-trigger" data-map-options="${esc(item.id)}" popovertarget="${popoverId}" aria-label="More options for ${esc(item.title)}" title="More options">${icon('more')}</button>
+      <div class="map-options" id="${popoverId}" popover>
+        <button type="button" data-map-action="favorite" autofocus>${icon('star')}${item.favorite ? 'Unfavorite' : 'Favorite'}</button>
+        <button type="button" data-map-action="remove">${icon('trash')}Remove</button>
+        <button type="button" data-map-action="rename">${icon('edit')}Rename</button>
+      </div>`;
+  }
   function renderSidebar(){
-    $('recentMaps').innerHTML = recentOrder(maps).slice(0, 7).map(m => `<div class="recent-map-row"><button class="recent-map ${m.id === currentId ? 'active' : ''}" data-map="${esc(m.id)}"><span class="map-marker"></span><span>${esc(m.title)}</span>${m.favorite ? icon('star') : ''}</button><button type="button" class="icon-button remove-map" data-remove-map="${esc(m.id)}" aria-label="Remove map: ${esc(m.title)}" title="Remove map">${icon('trash')}</button></div>`).join('');
+    $('recentMaps').innerHTML = recentOrder(maps).slice(0, 7).map((m, index) => `<div class="recent-map-row">
+      <button class="recent-map ${m.id === currentId ? 'active' : ''}" data-map="${esc(m.id)}"><span class="map-marker"></span><span>${esc(m.title)}</span>${m.favorite ? icon('star') : ''}</button>
+      ${mapOptions(m, `recent-options-${index}`)}
+    </div>`).join('');
     $('mapCount').textContent = maps.length;
     const current = map();
     renderCanvasTitle(current);
@@ -345,6 +357,9 @@
       : 'Select a node to edit its style or notes.';
     $('viewport').classList.toggle('group-selected', selection.size > 1);
     $('noteTool').disabled = !n;
+    const noteAction = n?.note?.trim() ? 'Edit note' : 'Add a note';
+    $('noteTool').title = noteAction;
+    $('noteTool').setAttribute('aria-label', noteAction);
     $('editNodeTool').disabled = !n;
     $('addTool').disabled = selection.size > 1;
     $('undoBtn').disabled = !history.length;
@@ -790,9 +805,8 @@
   let pendingMapRemoval = null;
   let removalStartedOnBackdrop = false;
 
-  function requestMapRemoval(trigger) {
-    const item = maps.find(entry => entry.id === trigger.dataset.removeMap);
-    if (!item || removalDialog.open) return;
+  function requestMapRemoval(item, trigger) {
+    if (removalDialog.open) return;
     const libraryView = trigger.closest('[data-library]');
     pendingMapRemoval = { id: item.id, trigger, libraryView };
     removalStartedOnBackdrop = false;
@@ -835,6 +849,35 @@
     }
   };
 
+  const renameDialog = $('renameMapDialog');
+  const renameInput = $('renameMapInput');
+  let pendingMapRename = null;
+
+  function requestMapRename(item, trigger) {
+    pendingMapRename = { item, libraryView: trigger.closest('[data-library]') };
+    renameInput.setCustomValidity('');
+    renameInput.value = item.title;
+    renameDialog.showModal();
+    renameInput.select();
+  }
+
+  $('cancelMapRename').onclick = () => renameDialog.close();
+  renameDialog.addEventListener('close', () => { pendingMapRename = null; });
+  renameInput.addEventListener('input', () => renameInput.setCustomValidity(''));
+  $('renameMapForm').addEventListener('submit', e => {
+    e.preventDefault();
+    if (!pendingMapRename) return;
+    const title = renameInput.value.trim();
+    if (!title) {
+      renameInput.setCustomValidity('Enter a canvas name.');
+      renameInput.reportValidity();
+      return;
+    }
+    const { item, libraryView } = pendingMapRename;
+    renameDialog.close();
+    if (setCanvasName(item, title)) refreshMapOptions(item, libraryView);
+  });
+
   function renameCanvas() {
     const current = map();
     if (!current) return;
@@ -852,25 +895,31 @@
     if (input.hidden) return;
     input.hidden = true;
     $('canvasTitleTrigger').hidden = false;
-    const title = input.value.trim();
-    const current = map();
-    if (!save || !current || !title || title === current.title) return;
+    if (save) setCanvasName(map(), input.value.trim());
+  }
+
+  function setCanvasName(item, title) {
+    if (!item || !title || title === item.title) return false;
+    const isCurrent = item.id === currentId;
+    if (isCurrent) record();
+    item.title = title;
+    item.updated = Date.now();
+    persist();
 
     // Keep controls mounted so clicking away from the rename field still activates the clicked control.
-    record();
-    current.title = title;
-    current.updated = Date.now();
-    persist();
-    renderCanvasTitle(current);
-    const row = $('recentMaps').querySelector('.recent-map.active')?.parentElement;
+    const row = [...$('recentMaps').children].find(entry => entry.querySelector('.recent-map').dataset.map === item.id);
     if (row) {
       row.querySelector('.recent-map span:nth-child(2)').textContent = title;
-      row.querySelector('[data-remove-map]').setAttribute('aria-label', `Remove map: ${title}`);
+      row.querySelector('[data-map-options]').setAttribute('aria-label', `More options for ${title}`);
     }
-    const outlineTitle = $('outlinePanel').querySelector('h2');
-    if (outlineTitle) outlineTitle.textContent = title;
-    $('undoBtn').disabled = false;
-    $('redoBtn').disabled = true;
+    if (isCurrent) {
+      renderCanvasTitle(item);
+      const outlineTitle = $('outlinePanel').querySelector('h2');
+      if (outlineTitle) outlineTitle.textContent = title;
+      $('undoBtn').disabled = false;
+      $('redoBtn').disabled = true;
+    }
+    return true;
   }
 
   function showAddMindMap() {
@@ -894,7 +943,7 @@
   }
 
   $('dialogContent').addEventListener('click', e => {
-    const target = e.target.closest('[data-open-map], [data-remove-map], [data-restore-map], [data-new-map], [data-add-blank-map], [data-copy-tree], [data-remove-tree]');
+    const target = e.target.closest('[data-open-map], [data-restore-map], [data-new-map], [data-import-map], [data-add-blank-map], [data-copy-tree], [data-remove-tree]');
     if (!target) return;
     if (target.hasAttribute('data-add-blank-map')) {
       insertMindMap();
@@ -909,8 +958,8 @@
       switchMap(target.dataset.openMap);
     } else if (target.hasAttribute('data-new-map')) {
       makeMap();
-    } else if (target.hasAttribute('data-remove-map')) {
-      requestMapRemoval(target);
+    } else if (target.hasAttribute('data-import-map')) {
+      $('fileInput').click();
     } else {
       const favorites = target.closest('[data-library]').dataset.library === 'favorites';
       const restored = restoreMap(target.dataset.restoreMap, { inLibrary: true });
@@ -919,15 +968,17 @@
   });
   function library(favorites = false, { notice = '', undoId = null, showRemoved = false } = {}) {
     const items = recentOrder(maps.filter(item => !favorites || item.favorite));
-    const rows = items.map(item => `
+    const rows = items.map((item, index) => `
       <div class="map-library-row">
         <button type="button" class="template-card" data-open-map="${esc(item.id)}">
           <span class="template-icon">${icon('map')}</span>
           <span class="map-library-label"><strong>${esc(item.title)}</strong><small>${item.nodes.length} ${item.nodes.length === 1 ? 'idea' : 'ideas'}</small></span>
+          ${item.favorite ? icon('star', 'library-favorite') : ''}
         </button>
-        <button type="button" class="icon-button remove-map" data-remove-map="${esc(item.id)}" aria-label="Remove map: ${esc(item.title)}" title="Remove map">${icon('trash')}</button>
+        ${mapOptions(item, `library-options-${index}`)}
       </div>`).join('');
-    const empty = favorites ? '<div class="empty-state">Star a canvas to add it to Favorites.</div>' : `<div class="empty-state"><p>Your workspace has no canvases.</p><button type="button" class="button primary" data-new-map>${icon('plus')}New canvas</button></div>`;
+    const empty = favorites ? '<div class="empty-state">Favorite a canvas to see it here.</div>' : `<div class="empty-state"><p>Your workspace has no canvases.</p><button type="button" class="button primary" data-new-map>${icon('plus')}New canvas</button></div>`;
+    const importAction = favorites ? '' : `<div class="map-library-tools"><button type="button" class="button secondary" data-import-map>Import canvas</button></div>`;
     const feedback = notice ? `
       <div class="map-library-notice" id="mapLibraryNotice" tabindex="-1">
         <span role="status">${esc(notice)}</span>
@@ -939,9 +990,53 @@
         ${removedMaps.map(item => `<div class="removed-map-row"><span>${esc(item.title)}</span><button type="button" class="button secondary" data-restore-map="${esc(item.id)}" aria-label="Restore map: ${esc(item.title)}">Restore</button></div>`).join('')}
       </details>` : '';
     dialog(favorites ? 'Your favorites' : 'Your mind maps', `${items.length} ${items.length === 1 ? 'map' : 'maps'}`, `
-      <div data-library="${favorites ? 'favorites' : 'maps'}">${feedback}${rows || empty}${removed}</div>`);
+      <div data-library="${favorites ? 'favorites' : 'maps'}">${feedback}${importAction}${rows || empty}${removed}</div>`);
     if (notice) ($('libraryUndoBtn') || $('mapLibraryNotice')).focus({ preventScroll: true });
   }
+
+  function toggleMapFavorite(item) {
+    item.favorite = !item.favorite;
+    persist();
+  }
+
+  function refreshMapOptions(item, libraryView) {
+    renderSidebar();
+    if (libraryView) {
+      library(libraryView.dataset.library === 'favorites', { showRemoved: Boolean(libraryView.querySelector('details[open]')) });
+    }
+    const container = libraryView ? $('dialogContent') : $('recentMaps');
+    const trigger = [...container.querySelectorAll('[data-map-options]')].find(button => button.dataset.mapOptions === item.id);
+    (trigger || (libraryView ? container.querySelector('[data-close]') : $('allMapsBtn'))).focus({ preventScroll: true });
+  }
+
+  document.addEventListener('click', e => {
+    const trigger = e.target.closest('[data-map-options]');
+    if (trigger) {
+      const popover = $(trigger.getAttribute('popovertarget'));
+      const bounds = trigger.getBoundingClientRect();
+      const openAbove = window.innerHeight - bounds.bottom < 132 && bounds.top > 132;
+      popover.style.setProperty('--options-right', `${Math.min(bounds.right, window.innerWidth - 8)}px`);
+      popover.style.setProperty('--options-top', openAbove ? 'auto' : `${bounds.bottom + 4}px`);
+      popover.style.setProperty('--options-bottom', openAbove ? `${window.innerHeight - bounds.top + 4}px` : 'auto');
+      return;
+    }
+    const action = e.target.closest('[data-map-action]');
+    if (!action) return;
+    const popover = action.closest('.map-options');
+    const opener = popover.previousElementSibling;
+    const item = maps.find(entry => entry.id === opener.dataset.mapOptions);
+    popover.hidePopover();
+    if (!item) return;
+    opener.focus({ preventScroll: true });
+    if (action.dataset.mapAction === 'rename') requestMapRename(item, opener);
+    else if (action.dataset.mapAction === 'remove') requestMapRemoval(item, opener);
+    else {
+      const libraryView = opener.closest('[data-library]');
+      toggleMapFavorite(item);
+      refreshMapOptions(item, libraryView);
+      if (!libraryView) toast(item.favorite ? 'Added to favorites' : 'Removed from favorites');
+    }
+  });
   function shortcuts(){dialog('A few helpful shortcuts','',[['Add a child idea','Tab'],['Add a sibling idea','Enter'],['Edit selected idea','F2'],['Delete idea & its children','Delete'],['Undo','Ctrl Z'],['Redo','Ctrl Shift Z'],['Duplicate idea','Ctrl D'],['Pan the canvas','Space + drag'],['Select / pan tool','V / H'],['Fit map to screen','Ctrl 0'],['Exit focus mode','Esc']].map(([label,key])=>`<div class="shortcut-row"><span>${label}</span><kbd>${key}</kbd></div>`).join(''));}
   function exportSvg(){
     const all=map().nodes,ds=all.map(n=>({...dimensions(n),x:n.x,y:n.y}));const minX=Math.min(...ds.map(n=>n.x-n.w/2))-45,minY=Math.min(...ds.map(n=>n.y-n.h/2))-45,width=Math.max(...ds.map(n=>n.x+n.w/2))-minX+45,height=Math.max(...ds.map(n=>n.y+n.h/2))-minY+45;
@@ -972,21 +1067,29 @@
   function encodeMap(m){const bytes=new TextEncoder().encode(JSON.stringify(m));let binary='';bytes.forEach(b=>binary+=String.fromCharCode(b));return btoa(binary);}
   function share(){finishEdit();const url=`${location.origin}${location.pathname}#map=${encodeMap(map())}`;dialog('Good ideas are worth sharing','Send a snapshot of this map to someone.',`<p>Anyone with the link can open their own editable copy.</p><div class="share-link"><input id="shareUrl" aria-label="Snapshot link" readonly><button class="button primary" id="copyLinkBtn">${icon('copy')}Copy link</button></div><p class="privacy-note">This shares the map as it is right now, including notes. Future edits stay in your own workspace. The recipient needs access to this app.</p>`);$('shareUrl').value=url;$('copyLinkBtn').onclick=async()=>{try{await navigator.clipboard.writeText(url);$('copyLinkBtn').innerHTML=`${icon('check')}Copied!`;toast('Snapshot link copied');}catch{$('shareUrl').select();toast('Select and copy the snapshot link');}};}
   async function importFile(file){try{const imported=validateMap(JSON.parse(await file.text()));imported.id=uid();imported.updated=Date.now();maps.unshift(imported);switchMap(imported.id);toast('Your mind map is ready');}catch(error){toast(error.message||'That file could not be opened. Try a Mindo JSON export.');}$('fileInput').value='';}
-  $('fileInput').addEventListener('change',e=>{if(e.target.files[0])importFile(e.target.files[0]);});
-  $('importBtn').onclick=()=>$('fileInput').click();
+  $('fileInput').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    closeDialog();
+    importFile(file);
+  });
   $('newMapBtn').onclick = makeMap;
   $('emptyNewMapBtn').onclick = makeMap;
   $('allMapsBtn').onclick = () => library();
   $('favoritesBtn').onclick = () => library(true);
   $('addMindMapBtn').onclick = showAddMindMap;
   $('recentMaps').onclick = e => {
-    const target = e.target.closest('[data-map], [data-remove-map]');
-    if (!target) return;
-    if (target.hasAttribute('data-remove-map')) requestMapRemoval(target);
-    else switchMap(target.dataset.map);
+    const target = e.target.closest('[data-map]');
+    if (target) switchMap(target.dataset.map);
   };
   document.querySelector('.brand').onclick=e=>{e.preventDefault();library();};
-  $('favoriteBtn').onclick=()=>{map().favorite=!map().favorite;persist();renderSidebar();toast(map().favorite?'Added to favorites':'Removed from favorites');};
+  $('favoriteBtn').onclick = () => {
+    const current = map();
+    if (!current) return;
+    toggleMapFavorite(current);
+    renderSidebar();
+    toast(current.favorite ? 'Added to favorites' : 'Removed from favorites');
+  };
   $('canvasTitleTrigger').onclick = renameCanvas;
   $('canvasName').addEventListener('blur', () => finishCanvasRename(true));
   $('canvasName').addEventListener('keydown', event => {
@@ -1016,12 +1119,8 @@
     if (['font', 'weight', 'size', 'italic'].includes(field)) updateNodeGeometry(n, change);
     else applyChange(change);
   }
-  $('mapPalette').innerHTML = ['Bright', 'Muted and neutral'].map(group => {
-    const options = Object.entries(palettes)
-      .filter(([, theme]) => theme.vivid === (group === 'Bright'))
-      .map(([id, theme]) => `<option value="${id}">${theme.name}</option>`).join('');
-    return `<optgroup label="${group}">${options}</optgroup>`;
-  }).join('');
+  $('mapPalette').innerHTML = Object.entries(palettes)
+    .map(([id, theme]) => `<option value="${id}">${theme.name}</option>`).join('');
   $('mapPalette').onchange = e => applyChange(() => { map().palette = e.target.value; });
   $('colorSwatches').onclick = e => {
     const target = e.target.closest('[data-color]');
@@ -1054,7 +1153,7 @@
   document.addEventListener('pointerdown',e=>{if(innerWidth<=720&&!e.target.closest('.sidebar,#menuBtn'))$('sidebar').classList.remove('open');});
   document.addEventListener('keydown',e=>{
     const input=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable;
-    if($('appDialog').open||removalDialog.open)return;
+    if ($('appDialog').open || removalDialog.open || renameDialog.open || document.querySelector('.map-options:popover-open')) return;
     if (gesture) {
       if (e.key === 'Escape') finishGesture();
       return;

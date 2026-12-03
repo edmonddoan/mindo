@@ -23,54 +23,49 @@
     return `#${parts.join('')}`;
   }
 
-  function makePalette(name, entries, { rootShade = '#1a2831', vivid = false } = {}) {
+  function makePalette(name, entries, rootShade = '#1a2831') {
     const colors = Object.fromEntries(entries.map(([label, color], index) => [colorSlots[index], {
       label,
-      bg: mix(color, '#ffffff', vivid ? .54 : .79),
-      border: mix(color, '#ffffff', vivid ? .14 : .28),
+      bg: mix(color, '#ffffff', .54),
+      border: mix(color, '#ffffff', .14),
       ink: '#202b2a',
       line: color,
       chip: mix(color, '#ffffff', .13),
       rootBg: mix(color, rootShade, .66),
     }]));
-    return { name, colors, vivid };
+    return { name, colors };
   }
 
   const palettes = {
     bright: makePalette('Bright', [
       ['Emerald', '#16a36a'], ['Tangerine', '#ef6733'], ['Orchid', '#9952e4'],
       ['Sky blue', '#237fd7'], ['Sunflower', '#edb014'], ['Raspberry', '#d83e8f'],
-    ], { vivid: true }),
+    ]),
     tropical: makePalette('Tropical', [
       ['Lagoon', '#009f98'], ['Papaya', '#f28621'], ['Hibiscus', '#d845af'],
       ['Ocean blue', '#168aba'], ['Lime', '#75ad17'], ['Coral', '#ea514e'],
-    ], { vivid: true }),
+    ]),
     jewel: makePalette('Jewel', [
       ['Jade', '#129477'], ['Amber', '#d77b16'], ['Amethyst', '#8146cd'],
       ['Sapphire', '#3460cf'], ['Peridot', '#8b9d16'], ['Ruby', '#c93166'],
-    ], { vivid: true }),
-    quiet: makePalette('Quiet Pastels', [
-      ['Sage', '#527365'], ['Clay', '#946b58'], ['Heather', '#756888'],
-      ['Slate blue', '#55758d'], ['Olive', '#777444'], ['Dusty rose', '#906579'],
     ]),
-    mist: makePalette('Cool Mist', [
-      ['Sea glass', '#4c726d'], ['Storm gray', '#636d7b'], ['Aster', '#74708e'],
-      ['River blue', '#4b6d84'], ['Eucalyptus', '#637a6b'], ['Periwinkle', '#64749a'],
-    ]),
-    sand: makePalette('Warm Paper', [
-      ['Linen', '#786957'], ['Terracotta', '#91624f'], ['Plum gray', '#78667c'],
-      ['Pewter', '#64737a'], ['Wheat', '#85733f'], ['Rosewood', '#8d6065'],
-    ]),
-    forest: makePalette('Woodland', [
-      ['Fern', '#55704e'], ['Cedar', '#865f4f'], ['Thistle', '#75647b'],
-      ['Spruce', '#4d6e73'], ['Moss', '#6c753f'], ['Mulberry', '#825e6a'],
-    ]),
-    mono: makePalette('Monochrome', [
-      ['Graphite', '#505050'], ['Ash', '#626262'], ['Slate', '#555555'],
-      ['Pewter', '#676767'], ['Stone', '#707070'], ['Charcoal', '#474747'],
-    ], { rootShade: '#242424' }),
+    sunset: makePalette('Sunset', [
+      ['Watermelon', '#e94155'], ['Apricot', '#ff8428'], ['Purple dusk', '#9348d3'],
+      ['Twilight blue', '#6269e6'], ['Marigold', '#f6b813'], ['Hot pink', '#ec419e'],
+    ], '#351b32'),
+    electric: makePalette('Electric', [
+      ['Laser cyan', '#00bfdc'], ['Neon chartreuse', '#a5d900'], ['Ultraviolet', '#a333f2'],
+      ['Electric blue', '#295df4'], ['Acid yellow', '#e6cb00'], ['Neon magenta', '#f42abc'],
+    ], '#20213a'),
+    garden: makePalette('Garden', [
+      ['Basil', '#249643'], ['Poppy', '#ee5544'], ['Iris', '#7861e8'],
+      ['Cornflower', '#1c8ed7'], ['Daffodil', '#edbf15'], ['Azalea', '#e04984'],
+    ], '#1d3025'),
   };
-  const legacyPalettes = { soft: 'quiet', ocean: 'mist', sunset: 'sand', orchard: 'forest' };
+  const legacyPalettes = {
+    quiet: 'bright', soft: 'bright', mist: 'tropical', ocean: 'tropical',
+    sand: 'sunset', forest: 'garden', orchard: 'garden', mono: 'bright',
+  };
 
   function validColor(color) {
     return typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : null;

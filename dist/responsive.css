@@ -19,13 +19,28 @@
 }
 
 .node .node-note {
-  top: 3px;
-  right: 5px;
-  bottom: auto;
-  width: 12px;
-  height: 12px;
-  pointer-events: none;
+  left: 50%;
+  right: auto;
+  bottom: 3px;
+  width: 10px;
+  height: 6px;
+  transform: translateX(-50%);
+  color: #344a3b;
+  opacity: .7;
 }
+
+.node.root-node .node-note { color: #fff; }
+.node .node-note::before,
+.node .node-note::after {
+  position: absolute;
+  left: 0;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  content: '';
+}
+.node .node-note::before { top: 0; width: 100%; }
+.node .node-note::after { top: 3.5px; width: 65%; }
 
 .node.is-editing > :is(.node-text, .root-spark, .node-note, .add-node) {
   visibility: hidden;

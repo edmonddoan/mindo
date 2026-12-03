@@ -14,9 +14,9 @@ With the Select tool, drag a box from empty canvas to select every node it touch
 
 Nodes resize as you edit their labels. Long labels wrap, and SVG and PNG exports use the same line breaks. On phones, the canvas tools move to the bottom. Select a node and tap the pencil to edit it.
 
-Remove a map from the workspace via My mind maps or Recent maps and confirm the removal. Open Removed maps to restore it, including after a reload in the same browser.
+Use the three-dot menu in Recent maps or My mind maps to favorite, remove, or rename a canvas. Removal asks for confirmation. Open Removed maps to restore a canvas, including after a reload in the same browser. My mind maps also contains Import canvas for editable JSON files.
 
-Use the palette selector above the canvas to choose brighter, muted, or monochrome colors. New canvases use Bright by default. Open the Node style panel to pick an idea's font, weight, size, and text color. These choices travel with an editable JSON export or snapshot link.
+Use the palette selector above the canvas to choose Bright, Tropical, Jewel, Sunset, Electric, or Garden. New canvases use Bright by default. Open the Node style panel to pick an idea's font, weight, size, and text color. Two short lines at the bottom of a node indicate it has a note. These choices travel with an editable JSON export or snapshot link.
 
 Snapshot links contain a complete copy of the current map, including notes. They require the recipient to have access to the app. This app does not provide real-time collaboration or cross-device synchronization.
 
