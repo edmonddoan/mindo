@@ -6,7 +6,21 @@
   align-items: center;
 }
 
+.sidebar .recent-maps {
+  max-height: none;
+  min-height: 0;
+  padding-block: 2px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.sidebar-bottom {
+  flex-shrink: 0;
+}
+
 .recent-map-row {
+  position: relative;
+  flex-shrink: 0;
   gap: 2px;
   border-radius: 6px;
   padding-right: 2px;
@@ -19,6 +33,59 @@
 .recent-map-row .recent-map {
   flex: 1;
   min-width: 0;
+}
+
+.recent-map-row:has(.map-reorder-handle) .recent-map {
+  padding-left: 2px;
+}
+
+.map-reorder-handle {
+  width: 30px;
+  height: 36px;
+  color: #73846d;
+  cursor: grab;
+  touch-action: none;
+}
+
+.map-reorder-handle .icon {
+  width: 16px;
+  height: 16px;
+}
+
+.map-reorder-handle:is(:hover, :focus-visible) {
+  color: #315c48;
+  background: #eaf1e7;
+}
+
+.recent-map-row.reordering {
+  opacity: .55;
+  background: #edf3ea;
+}
+
+.recent-map-row.reordering .map-reorder-handle {
+  cursor: grabbing;
+}
+
+.recent-map-row:is(.drop-before, .drop-after)::after {
+  position: absolute;
+  inset-inline: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: #39714b;
+  content: '';
+  pointer-events: none;
+}
+
+.recent-map-row.drop-before::after { top: -2px; }
+.recent-map-row.drop-after::after { bottom: -2px; }
+
+.sidebar-order-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .map-options-trigger {

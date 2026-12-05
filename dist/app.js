@@ -35,13 +35,18 @@
     return { id: typeof raw.id === 'string' ? raw.id : uid(), title: raw.title.slice(0,70) || 'Untitled mind map', favorite: !!raw.favorite, updated: Number(raw.updated) || Date.now(), palette: paletteId(raw.palette), nodes };
   }
   const STORAGE = 'mindo.workspace.v1';
+  const sidebarList = $('recentMaps');
+  let sidebarDrag = null;
   let maps = [], currentId, selection = new Set(), history = [], future = [], tool = 'select', view = {x:0,y:0,scale:1}, editing = null, panelOpen = innerWidth >= 1400, spaceHeld = false, noteSession = null;
-  let removedMaps = [];
+  let removedMaps = [], sidebarOrder = null;
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE) || 'null');
     if (Array.isArray(saved?.maps)) {
       maps = saved.maps.map(validateMap);
       currentId = saved.currentId;
+      if (Array.isArray(saved.sidebarOrder)) {
+        sidebarOrder = [...new Set(saved.sidebarOrder.filter(id => typeof id === 'string'))];
+      }
       for (const removed of Array.isArray(saved.removedMaps) ? saved.removedMaps : []) {
         try { removedMaps.push(validateMap(removed)); }
         catch { /* A malformed removed map must not affect active maps. */ }
@@ -72,7 +77,12 @@
     else toast.timer = setTimeout(() => banner.classList.remove('visible'), 2600);
   }
   function persist(){
-    try { localStorage.setItem(STORAGE,JSON.stringify({maps,currentId,removedMaps})); $('saveStatus').innerHTML=`${icon('cloud')}All changes saved`; }
+    if (sidebarOrder) {
+      const placed = new Set(sidebarOrder);
+      const added = maps.filter(item => !placed.has(item.id));
+      if (added.length) sidebarOrder = [...added.map(item => item.id), ...sidebarOrder];
+    }
+    try { localStorage.setItem(STORAGE,JSON.stringify({maps,currentId,removedMaps,sidebarOrder})); $('saveStatus').innerHTML=`${icon('cloud')}All changes saved`; }
     catch { $('saveStatus').textContent='Storage full · export to save'; if(!persist.warned){toast('Browser storage is unavailable. Export your map to keep a copy.');persist.warned=true;} }
   }
   function record(){history.push(clone(map()));if(history.length>80)history.shift();future=[];}
@@ -112,6 +122,12 @@
   }
   function recentOrder(items) {
     return [...items].sort((a, b) => b.updated - a.updated);
+  }
+  function sidebarMaps() {
+    if (!sidebarOrder) return recentOrder(maps);
+    const byId = new Map(maps.map(item => [item.id, item]));
+    const placed = new Set(sidebarOrder);
+    return [...maps.filter(item => !placed.has(item.id)), ...sidebarOrder.map(id => byId.get(id)).filter(Boolean)];
   }
   function removeMap(id, { inLibrary = false } = {}) {
     const index = maps.findIndex(item => item.id === id);
@@ -320,10 +336,14 @@
       </div>`;
   }
   function renderSidebar(){
-    $('recentMaps').innerHTML = recentOrder(maps).slice(0, 7).map((m, index) => `<div class="recent-map-row">
+    finishSidebarDrag();
+    const scroll = sidebarList.scrollTop;
+    sidebarList.innerHTML = sidebarMaps().map((m, index) => `<div class="recent-map-row">
+      ${maps.length > 1 ? `<button type="button" class="icon-button map-reorder-handle" data-reorder-map="${esc(m.id)}" aria-label="Reorder ${esc(m.title)}" aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to reorder. Use Up or Down with the keyboard.">${icon('grip')}</button>` : ''}
       <button class="recent-map ${m.id === currentId ? 'active' : ''}" data-map="${esc(m.id)}"><span class="map-marker"></span><span>${esc(m.title)}</span>${m.favorite ? icon('star') : ''}</button>
       ${mapOptions(m, `recent-options-${index}`)}
     </div>`).join('');
+    sidebarList.scrollTop = scroll;
     $('mapCount').textContent = maps.length;
     const current = map();
     renderCanvasTitle(current);
@@ -332,6 +352,111 @@
     $('favoriteBtn').setAttribute('aria-pressed', String(isFavorite));
     $('favoriteHint').textContent = isFavorite ? 'Remove from favorites' : 'Add to favorites';
   }
+  function moveSidebarMap(id, targetId, after) {
+    const ids = sidebarMaps().map(item => item.id);
+    const from = ids.indexOf(id);
+    const target = ids.indexOf(targetId);
+    if (from < 0 || target < 0 || from === target) return;
+    const position = target + Number(after) - Number(from < target);
+    if (position === from) return;
+    // Keep the slots of removed canvases so restoring one also restores its place.
+    const order = (sidebarOrder || ids).filter(entry => entry !== id);
+    order.splice(order.indexOf(targetId) + Number(after), 0, id);
+    sidebarOrder = order;
+    persist();
+    renderSidebar();
+    const handle = [...sidebarList.querySelectorAll('[data-reorder-map]')].find(button => button.dataset.reorderMap === id);
+    handle?.focus({ preventScroll: true });
+    handle?.scrollIntoView({ block: 'nearest' });
+    const title = maps.find(item => item.id === id).title;
+    $('sidebarOrderStatus').textContent = `“${title}” moved to position ${position + 1} of ${ids.length}.`;
+  }
+
+  function updateSidebarDrop(drag, scroll = false) {
+    const bounds = sidebarList.getBoundingClientRect();
+    const inside = drag.x >= bounds.left && drag.x <= bounds.right && drag.y >= bounds.top && drag.y <= bounds.bottom;
+    const edge = Math.min(28, bounds.height / 4);
+    let step = 0;
+    if (inside) {
+      if (drag.y < bounds.top + edge) step = -8;
+      else if (drag.y > bounds.bottom - edge) step = 8;
+    }
+    if (scroll && step) sidebarList.scrollTop += step;
+    const before = inside && drag.rows.find(row => {
+      const rect = row.getBoundingClientRect();
+      return drag.y < rect.top + rect.height / 2;
+    });
+    const target = inside ? before || drag.rows.at(-1) : null;
+    const after = !before;
+    if (target !== drag.target || after !== drag.after) {
+      drag.target?.classList.remove('drop-before', 'drop-after');
+      drag.target = target;
+      drag.after = after;
+      target?.classList.add(after ? 'drop-after' : 'drop-before');
+    }
+    const canScroll = step < 0 ? sidebarList.scrollTop > 0 : step > 0 && sidebarList.scrollTop + sidebarList.clientHeight < sidebarList.scrollHeight;
+    if (canScroll && !drag.frame) {
+      drag.frame = requestAnimationFrame(() => {
+        drag.frame = 0;
+        updateSidebarDrop(drag, true);
+      });
+    }
+  }
+
+  function finishSidebarDrag(event) {
+    const drag = sidebarDrag;
+    if (!drag || (event && event.pointerId !== drag.pointerId)) return;
+    const drop = event?.type === 'pointerup' && drag.moved;
+    if (drop) {
+      drag.x = event.clientX;
+      drag.y = event.clientY;
+      updateSidebarDrop(drag);
+    }
+    sidebarDrag = null;
+    cancelAnimationFrame(drag.frame);
+    drag.row.classList.remove('reordering');
+    drag.target?.classList.remove('drop-before', 'drop-after');
+    if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
+    if (drop && drag.target) moveSidebarMap(drag.handle.dataset.reorderMap, drag.target.querySelector('[data-map]').dataset.map, drag.after);
+  }
+
+  sidebarList.addEventListener('pointerdown', event => {
+    const handle = event.target.closest('[data-reorder-map]');
+    if (!handle || !event.isPrimary || event.button !== 0 || sidebarDrag) return;
+    event.preventDefault();
+    const row = handle.closest('.recent-map-row');
+    handle.setPointerCapture(event.pointerId);
+    sidebarDrag = {
+      handle, row, pointerId: event.pointerId, startY: event.clientY,
+      rows: [...sidebarList.children].filter(other => other !== row),
+      moved: false, target: null, frame: 0,
+    };
+  });
+  sidebarList.addEventListener('pointermove', event => {
+    const drag = sidebarDrag;
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    if (!drag.moved) {
+      if (Math.abs(event.clientY - drag.startY) < 5) return;
+      drag.moved = true;
+      drag.row.classList.add('reordering');
+    }
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    updateSidebarDrop(drag);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    sidebarList.addEventListener(type, finishSidebarDrag);
+  }
+  sidebarList.addEventListener('keydown', event => {
+    const handle = event.target.closest('[data-reorder-map]');
+    if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const row = handle.closest('.recent-map-row');
+    const down = event.key === 'ArrowDown';
+    const next = down ? row.nextElementSibling : row.previousElementSibling;
+    if (next) moveSidebarMap(handle.dataset.reorderMap, next.querySelector('[data-map]').dataset.map, down);
+  });
   function renderCanvasTitle(current) {
     $('mapTitle').textContent = current?.title ?? '';
     $('canvasTitleTrigger').setAttribute('aria-label', current ? `Rename canvas: ${current.title}` : 'Rename canvas');
@@ -911,6 +1036,7 @@
     if (row) {
       row.querySelector('.recent-map span:nth-child(2)').textContent = title;
       row.querySelector('[data-map-options]').setAttribute('aria-label', `More options for ${title}`);
+      row.querySelector('[data-reorder-map]')?.setAttribute('aria-label', `Reorder ${title}`);
     }
     if (isCurrent) {
       renderCanvasTitle(item);
@@ -1078,7 +1204,7 @@
   $('allMapsBtn').onclick = () => library();
   $('favoritesBtn').onclick = () => library(true);
   $('addMindMapBtn').onclick = showAddMindMap;
-  $('recentMaps').onclick = e => {
+  sidebarList.onclick = e => {
     const target = e.target.closest('[data-map]');
     if (target) switchMap(target.dataset.map);
   };
@@ -1154,6 +1280,10 @@
   document.addEventListener('keydown',e=>{
     const input=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.target.isContentEditable;
     if ($('appDialog').open || removalDialog.open || renameDialog.open || document.querySelector('.map-options:popover-open')) return;
+    if (sidebarDrag) {
+      if (e.key === 'Escape') finishSidebarDrag();
+      return;
+    }
     if (gesture) {
       if (e.key === 'Escape') finishGesture();
       return;
@@ -1178,7 +1308,7 @@
     else if (e.key === '?') shortcuts();
   });
   document.addEventListener('keyup',e=>{if(e.key===' '){spaceHeld=false;setTool(tool);}});
-  window.addEventListener('blur',()=>{finishGesture();spaceHeld=false;setTool(tool);});
+  window.addEventListener('blur',()=>{finishGesture();finishSidebarDrag();spaceHeld=false;setTool(tool);});
   compactLayout.addEventListener('change', event => { if (event.matches && panelOpen) setPanel(false); });
   let resizeTimer;
   window.addEventListener('resize', () => {

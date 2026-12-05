@@ -40,6 +40,7 @@
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.2"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z"/></symbol>
   </defs></svg>
   <aside class="sidebar" id="sidebar">
@@ -49,8 +50,9 @@
       <button class="nav-item" id="favoritesBtn"><svg class="icon"><use href="#i-star"/></svg>Favorites</button>
       <button class="nav-item active" id="allMapsBtn"><svg class="icon"><use href="#i-grid"/></svg>My mind maps<span id="mapCount">1</span></button>
     </nav>
-    <div class="recent-head"><div class="nav-label">RECENT MAPS</div></div>
-    <div id="recentMaps" class="recent-maps"></div>
+    <div class="recent-head"><div class="nav-label" id="sidebarMapsHeading">CANVASES</div></div>
+    <div id="recentMaps" class="recent-maps" role="group" aria-labelledby="sidebarMapsHeading"></div>
+    <span class="sidebar-order-status" id="sidebarOrderStatus" role="status"></span>
     <div class="sidebar-bottom"><button class="help-button" id="helpBtn"><svg class="icon"><use href="#i-key"/></svg>Keyboard shortcuts<span>?</span></button></div>
   </aside>
   <main class="main">
