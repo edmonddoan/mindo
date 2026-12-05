@@ -14,7 +14,7 @@ With the Select tool, drag a box from empty canvas to select every node it touch
 
 Nodes resize as you edit their labels. Long labels wrap, and SVG and PNG exports use the same line breaks. On phones, the canvas tools move to the bottom. Select a node and tap the pencil to edit it.
 
-Drag a canvas by its dotted handle in the sidebar to reorder it. With the handle focused, use Up or Down to move it one place. Mindo remembers your order in this browser.
+Drag a canvas by its dotted handle in the sidebar. The row follows your pointer while nearby rows make room. With the handle focused, use Up or Down to move it one place. Mindo remembers your order in this browser.
 
 Use the three-dot menu in the sidebar or My mind maps to favorite, remove, or rename a canvas. Removal asks for confirmation. Open Removed maps to restore a canvas, including after a reload in the same browser. My mind maps also contains Import canvas for editable JSON files.
 

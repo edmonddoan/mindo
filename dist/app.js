@@ -352,7 +352,7 @@
     $('favoriteBtn').setAttribute('aria-pressed', String(isFavorite));
     $('favoriteHint').textContent = isFavorite ? 'Remove from favorites' : 'Add to favorites';
   }
-  function moveSidebarMap(id, targetId, after) {
+  function moveSidebarMap(id, targetId, after, positions) {
     const ids = sidebarMaps().map(item => item.id);
     const from = ids.indexOf(id);
     const target = ids.indexOf(targetId);
@@ -368,11 +368,30 @@
     const handle = [...sidebarList.querySelectorAll('[data-reorder-map]')].find(button => button.dataset.reorderMap === id);
     handle?.focus({ preventScroll: true });
     handle?.scrollIntoView({ block: 'nearest' });
+    settleSidebarRows(positions);
     const title = maps.find(item => item.id === id).title;
     $('sidebarOrderStatus').textContent = `“${title}” moved to position ${position + 1} of ${ids.length}.`;
   }
 
-  function updateSidebarDrop(drag, scroll = false) {
+  function sidebarRowPositions() {
+    const origin = sidebarList.getBoundingClientRect().top - sidebarList.scrollTop;
+    return new Map([...sidebarList.children].map(row => [row.querySelector('[data-map]').dataset.map, row.getBoundingClientRect().top - origin]));
+  }
+
+  function settleSidebarRows(positions) {
+    if (!positions) return;
+    const restingPositions = sidebarRowPositions();
+    for (const row of sidebarList.children) {
+      const id = row.querySelector('[data-map]').dataset.map;
+      const offset = positions.get(id) - restingPositions.get(id);
+      if (!Number.isFinite(offset) || Math.abs(offset) < 1) continue;
+      row.animate([{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' }], {
+        duration: 160, easing: 'cubic-bezier(.2,.7,.3,1)',
+      });
+    }
+  }
+
+  function paintSidebarDrag(drag, autoScroll) {
     const bounds = sidebarList.getBoundingClientRect();
     const inside = drag.x >= bounds.left && drag.x <= bounds.right && drag.y >= bounds.top && drag.y <= bounds.bottom;
     const edge = Math.min(28, bounds.height / 4);
@@ -381,43 +400,62 @@
       if (drag.y < bounds.top + edge) step = -8;
       else if (drag.y > bounds.bottom - edge) step = 8;
     }
-    if (scroll && step) sidebarList.scrollTop += step;
-    const before = inside && drag.rows.find(row => {
-      const rect = row.getBoundingClientRect();
-      return drag.y < rect.top + rect.height / 2;
+    const maxScroll = sidebarList.scrollHeight - sidebarList.clientHeight;
+    if (autoScroll && step) sidebarList.scrollTop = Math.max(0, Math.min(maxScroll, sidebarList.scrollTop + step));
+    const scrollTop = sidebarList.scrollTop;
+
+    const top = Math.min(Math.max(drag.y - bounds.top - drag.grabOffset, 0), Math.max(0, bounds.height - drag.height));
+    const offset = top + scrollTop - drag.startTop;
+    drag.row.style.transform = `translateY(${offset}px)`;
+
+    // Compare against the original slots so animated rows do not move the swap thresholds.
+    const center = drag.rows[drag.from].center + offset;
+    const nextSlot = drag.boundaries.findIndex(boundary => center < boundary);
+    const destination = inside ? (nextSlot < 0 ? drag.rows.length - 1 : nextSlot) : drag.from;
+    if (destination !== drag.destination) {
+      drag.destination = destination;
+      for (const [index, item] of drag.rows.entries()) {
+        if (index === drag.from) continue;
+        const shift = index >= destination && index < drag.from ? drag.stride
+          : index <= destination && index > drag.from ? -drag.stride : 0;
+        if (item.shift === shift) continue;
+        item.shift = shift;
+        item.row.style.transform = shift ? `translateY(${shift}px)` : '';
+      }
+    }
+    return step < 0 ? scrollTop > 0 : step > 0 && scrollTop < maxScroll;
+  }
+
+  function scheduleSidebarDrag(drag) {
+    if (drag.frame) return;
+    drag.frame = requestAnimationFrame(() => {
+      drag.frame = 0;
+      if (paintSidebarDrag(drag, true)) scheduleSidebarDrag(drag);
     });
-    const target = inside ? before || drag.rows.at(-1) : null;
-    const after = !before;
-    if (target !== drag.target || after !== drag.after) {
-      drag.target?.classList.remove('drop-before', 'drop-after');
-      drag.target = target;
-      drag.after = after;
-      target?.classList.add(after ? 'drop-after' : 'drop-before');
-    }
-    const canScroll = step < 0 ? sidebarList.scrollTop > 0 : step > 0 && sidebarList.scrollTop + sidebarList.clientHeight < sidebarList.scrollHeight;
-    if (canScroll && !drag.frame) {
-      drag.frame = requestAnimationFrame(() => {
-        drag.frame = 0;
-        updateSidebarDrop(drag, true);
-      });
-    }
   }
 
   function finishSidebarDrag(event) {
     const drag = sidebarDrag;
     if (!drag || (event && event.pointerId !== drag.pointerId)) return;
     const drop = event?.type === 'pointerup' && drag.moved;
+    const positions = drag.moved && !matchMedia('(prefers-reduced-motion: reduce)').matches ? sidebarRowPositions() : null;
     if (drop) {
       drag.x = event.clientX;
       drag.y = event.clientY;
-      updateSidebarDrop(drag);
+      paintSidebarDrag(drag, false);
     }
     sidebarDrag = null;
     cancelAnimationFrame(drag.frame);
+    sidebarList.classList.remove('sidebar-reordering');
     drag.row.classList.remove('reordering');
-    drag.target?.classList.remove('drop-before', 'drop-after');
+    for (const item of drag.rows) item.row.style.transform = '';
     if (drag.handle.hasPointerCapture(drag.pointerId)) drag.handle.releasePointerCapture(drag.pointerId);
-    if (drop && drag.target) moveSidebarMap(drag.handle.dataset.reorderMap, drag.target.querySelector('[data-map]').dataset.map, drag.after);
+    if (drop && drag.destination !== drag.from) {
+      const target = drag.rows[drag.destination].row.querySelector('[data-map]').dataset.map;
+      moveSidebarMap(drag.handle.dataset.reorderMap, target, drag.destination > drag.from, positions);
+    } else {
+      settleSidebarRows(positions);
+    }
   }
 
   sidebarList.addEventListener('pointerdown', event => {
@@ -425,11 +463,23 @@
     if (!handle || !event.isPrimary || event.button !== 0 || sidebarDrag) return;
     event.preventDefault();
     const row = handle.closest('.recent-map-row');
+    const children = [...sidebarList.children];
+    for (const child of children) child.getAnimations().forEach(animation => animation.cancel());
+    const listOrigin = sidebarList.getBoundingClientRect().top - sidebarList.scrollTop;
+    const rows = children.map(child => {
+      const rect = child.getBoundingClientRect();
+      return { row: child, center: rect.top - listOrigin + rect.height / 2, shift: 0 };
+    });
+    const from = children.indexOf(row);
+    const rect = row.getBoundingClientRect();
     handle.setPointerCapture(event.pointerId);
     sidebarDrag = {
       handle, row, pointerId: event.pointerId, startY: event.clientY,
-      rows: [...sidebarList.children].filter(other => other !== row),
-      moved: false, target: null, frame: 0,
+      rows, from, destination: from, startTop: rect.top - listOrigin,
+      grabOffset: event.clientY - rect.top, height: rect.height,
+      stride: rows[1].center - rows[0].center,
+      boundaries: rows.slice(1).map((item, index) => (rows[index].center + item.center) / 2),
+      moved: false, frame: 0,
     };
   });
   sidebarList.addEventListener('pointermove', event => {
@@ -438,15 +488,19 @@
     if (!drag.moved) {
       if (Math.abs(event.clientY - drag.startY) < 5) return;
       drag.moved = true;
+      sidebarList.classList.add('sidebar-reordering');
       drag.row.classList.add('reordering');
     }
     drag.x = event.clientX;
     drag.y = event.clientY;
-    updateSidebarDrop(drag);
+    scheduleSidebarDrag(drag);
   });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
     sidebarList.addEventListener(type, finishSidebarDrag);
   }
+  sidebarList.addEventListener('scroll', () => {
+    if (sidebarDrag?.moved) scheduleSidebarDrag(sidebarDrag);
+  }, { passive: true });
   sidebarList.addEventListener('keydown', event => {
     const handle = event.target.closest('[data-reorder-map]');
     if (!handle || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
