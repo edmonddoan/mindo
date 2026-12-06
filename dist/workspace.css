@@ -35,6 +35,10 @@
   min-width: 0;
 }
 
+.recent-map-row .recent-map.active {
+  background: transparent;
+}
+
 .recent-map-row:has(.map-reorder-handle) .recent-map {
   padding-left: 2px;
 }
@@ -69,6 +73,11 @@
 
 .recent-map-row.reordering .map-reorder-handle {
   cursor: grabbing;
+  outline: none;
+}
+
+.recent-map-row.reordering > button {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {

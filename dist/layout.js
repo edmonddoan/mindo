@@ -74,7 +74,7 @@
     keepInRange(entries, 'y');
   }
 
-  function mindMapGroups(nodes) {
+  function mindMapGroups(nodes, { visibleOnly = false } = {}) {
     const children = new Map();
     for (const node of nodes) {
       if (!children.has(node.parent)) children.set(node.parent, []);
@@ -82,7 +82,9 @@
     }
     return (children.get(null) || []).map(root => {
       const group = [root];
-      for (const node of group) group.push(...(children.get(node.id) || []));
+      for (const node of group) {
+        if (!visibleOnly || node.parent === null || !node.collapsed) group.push(...(children.get(node.id) || []));
+      }
       return group;
     });
   }

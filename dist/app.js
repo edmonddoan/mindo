@@ -23,6 +23,7 @@
         y: n.y,
         shape: ['rounded', 'square', 'pill'].includes(n.shape) ? n.shape : 'rounded',
         note: String(n.note || '').slice(0, 2000),
+        collapsed: n.parent != null && n.collapsed === true,
         ...restoreNodeStyle(n),
       };
     });
@@ -93,7 +94,7 @@
     finishEdit();
     future.push(clone(map()));
     maps[maps.findIndex(m => m.id === currentId)] = history.pop();
-    selection = new Set(map().nodes.filter(n => selection.has(n.id)).map(n => n.id));
+    selection = new Set(visibleNodes().filter(n => selection.has(n.id)).map(n => n.id));
     persist();
     render();
     if (node()) ensureVisible(node());
@@ -102,7 +103,7 @@
     if (!future.length) return;
     history.push(clone(map()));
     maps[maps.findIndex(m => m.id === currentId)] = future.pop();
-    selection = new Set(map().nodes.filter(n => selection.has(n.id)).map(n => n.id));
+    selection = new Set(visibleNodes().filter(n => selection.has(n.id)).map(n => n.id));
     persist();
     render();
     if (node()) ensureVisible(node());
@@ -208,11 +209,16 @@
     else toast('Mind map copied to this canvas');
   }
 
+  function visibleNodes(nodes = map().nodes) {
+    const ids = new Set(window.mindMapGroups(nodes, { visibleOnly: true }).flat().map(item => item.id));
+    return nodes.filter(item => ids.has(item.id));
+  }
+
   function arrangeCanvasMindMap(nodeId) {
     const groups = window.mindMapGroups(map().nodes);
     const group = groups.find(items => items.some(item => item.id === nodeId));
     if (!group) return;
-    window.arrangeMindMap(group, dimensions);
+    window.arrangeMindMap(visibleNodes(group), dimensions);
     if (groups.length > 1) window.placeMindMap(group, groups.filter(items => items !== group), dimensions);
   }
   function nodeTier(n) {
@@ -226,9 +232,14 @@
   function appearance(n, tier = nodeTier(n)) {
     return nodeStyle(n, map().palette, tier === 'branch');
   }
+  function branchToggle(item) {
+    const label = `${item.collapsed ? 'Expand' : 'Collapse'} branch: ${item.text}`;
+    return `<button type="button" class="branch-toggle" data-branch="${esc(item.id)}" aria-expanded="${!item.collapsed}" aria-label="${esc(label)}" title="${esc(label)}">${icon('chevron')}</button>`;
+  }
   function renderNodes(){
     stopLayoutMotion();
-    const all = map().nodes;
+    const all = visibleNodes();
+    const parents = new Set(map().nodes.map(item => item.parent));
     $('nodes').innerHTML = all.map(n => {
       const tier = nodeTier(n);
       const isRoot = tier === 'root';
@@ -240,15 +251,16 @@
       const fontStyle = `font-family:${style.family};font-size:${style.size}px;font-weight:${style.weight};font-style:${style.italic ? 'italic' : 'normal'}`;
       const text = d.lines.map(line => `<span class="node-line">${esc(line)}</span>`).join('');
       const hasNote = Boolean(n.note?.trim());
-      return `<div class="node ${isRoot ? 'root-node' : isMain ? 'main-node' : ''} ${selection.has(n.id) ? 'selected' : ''} shape-${n.shape}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.text)}. ${hasNote ? 'Has a note. ' : ''}Double-click to edit" aria-pressed="${selection.has(n.id)}" style="${boxStyle};${themeStyle};${fontStyle}">
-        ${isRoot ? icon('spark','root-spark') : ''}<span class="node-text">${text}</span>${hasNote ? '<span class="node-note" aria-hidden="true" title="Has a note"></span>' : ''}
+      const canFold = !isRoot && parents.has(n.id);
+      return `<div class="node ${isRoot ? 'root-node' : isMain ? 'main-node' : ''} ${selection.has(n.id) ? 'selected' : ''} ${canFold && n.collapsed ? 'branch-collapsed' : ''} ${hasNote ? 'has-note' : ''} shape-${n.shape}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.text)}. ${hasNote ? 'Has a note. ' : ''}Double-click to edit" aria-pressed="${selection.has(n.id)}" ${canFold ? 'aria-keyshortcuts="ArrowLeft ArrowRight"' : ''} style="${boxStyle};${themeStyle};${fontStyle}">
+        ${isRoot ? icon('spark','root-spark') : ''}<span class="node-text" ${hasNote ? 'title="Has a note"' : ''}>${text}</span>
         <button class="add-node" aria-label="Add child to ${esc(n.text)}" title="Add child idea">${icon('plus')}</button>
+        ${canFold ? branchToggle(n) : ''}
       </div>`;
     }).join('');
-    renderEdges();
+    renderEdges(all);
   }
-  function renderEdges(){
-    const all=map().nodes;
+  function renderEdges(all = visibleNodes()){
     const colors = palettes[map().palette].colors;
     const byId = new Map(all.map(n => [n.id, n]));
     $('connections').innerHTML = all.filter(n => n.parent !== null).map(n =>
@@ -277,7 +289,7 @@
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches) return;
 
     // Keep the saved coordinates at their final values and animate only the rendered scene.
-    const all = map().nodes;
+    const all = visibleNodes();
     const elements = new Map([...$('nodes').children].map(el => [el.dataset.id, el]));
     const positions = new Map(all.map(n => [n.id, {
       el: elements.get(n.id),
@@ -626,7 +638,7 @@
     if (!map()) return;
     stopLayoutMotion();
     const { left, top, right, bottom } = availableCanvas();
-    const boxes = map().nodes.map(n => ({ ...dimensions(n), x: n.x, y: n.y }));
+    const boxes = visibleNodes().map(n => ({ ...dimensions(n), x: n.x, y: n.y }));
     const minX = Math.min(...boxes.map(n => n.x - n.w / 2));
     const maxX = Math.max(...boxes.map(n => n.x + n.w / 2));
     const minY = Math.min(...boxes.map(n => n.y - n.h / 2));
@@ -671,6 +683,7 @@
     const previousView = { x: view.x, y: view.y };
     applyChange(() => {
       const insertAt = sibling ? nodes.indexOf(original) + 1 : nodes.length;
+      parent.collapsed = false;
       nodes.splice(insertAt, 0, added);
       arrangeCanvasMindMap(added.id);
       resetSelection(added.id);
@@ -724,6 +737,8 @@
     }
     applyChange(() => {
       map().nodes = map().nodes.filter(child => !removed.has(child.id));
+      const parent = map().nodes.find(item => item.id === n.parent);
+      if (!map().nodes.some(item => item.parent === parent.id)) parent.collapsed = false;
       arrangeCanvasMindMap(n.parent);
       resetSelection(n.parent);
     });
@@ -755,13 +770,33 @@
       toast('This canvas can hold up to 500 ideas.');
       return;
     }
-    const copy = { ...clone(n), id: uid(), text: `${n.text} copy`.slice(0, 120) };
+    const copy = { ...clone(n), id: uid(), text: `${n.text} copy`.slice(0, 120), collapsed: false };
     applyChange(() => {
       nodes.splice(nodes.indexOf(n) + 1, 0, copy);
       arrangeCanvasMindMap(copy.id);
       resetSelection(copy.id);
     });
     ensureVisible(copy);
+  }
+  function setBranchCollapsed(id, collapsed) {
+    const nodes = map().nodes;
+    const item = nodes.find(n => n.id === id);
+    if (!item || item.parent === null || Boolean(item.collapsed) === collapsed || !nodes.some(n => n.parent === id)) return false;
+    finishEdit();
+    applyChange(() => {
+      item.collapsed = collapsed;
+      arrangeCanvasMindMap(id);
+      const visibleSelection = new Set(visibleNodes().filter(n => selection.has(n.id)).map(n => n.id));
+      if (selection.size && !visibleSelection.size) visibleSelection.add(id);
+      selection = visibleSelection;
+    });
+    if ($('outlinePanel').hidden) ensureVisible(item);
+    return true;
+  }
+  function activateBranchToggle(button, container) {
+    const id = button.dataset.branch;
+    if (!setBranchCollapsed(id, button.getAttribute('aria-expanded') === 'true')) return;
+    [...container.querySelectorAll('[data-branch]')].find(control => control.dataset.branch === id)?.focus({ preventScroll: true });
   }
   function startEdit(id) {
     if (!map()?.nodes.some(n => n.id === id)) return;
@@ -817,7 +852,7 @@
       change();
       const after = dimensions(n);
       if (after.w <= before.w && after.h <= before.h) return;
-      const nodes = map().nodes;
+      const nodes = visibleNodes();
       const touches = (size, other, otherSize) => (
         Math.abs(n.x - other.x) < (size.w + otherSize.w) / 2 + 6 &&
         Math.abs(n.y - other.y) < (size.h + otherSize.h) / 2 + 6
@@ -847,6 +882,10 @@
   let gesture = null;
 
   viewport.addEventListener('pointerdown', event => {
+    if (event.target.closest('.branch-toggle')) {
+      if (editing) event.preventDefault();
+      return;
+    }
     if (gesture || !map() || ![0, 1].includes(event.button) || event.target.closest('textarea,.add-node')) return;
     const clickedId = event.target.closest('.node')?.dataset.id;
     const mode = tool === 'pan' || spaceHeld || event.button === 1 ? 'pan' : clickedId === undefined ? 'box' : 'move';
@@ -918,8 +957,10 @@
       for (const { node: n, element, x, y, size } of drag.targets) {
         n.x = x + dx / view.scale;
         n.y = y + dy / view.scale;
-        element.style.left = `${n.x - size.w / 2}px`;
-        element.style.top = `${n.y - size.h / 2}px`;
+        if (element) {
+          element.style.left = `${n.x - size.w / 2}px`;
+          element.style.top = `${n.y - size.h / 2}px`;
+        }
       }
       renderEdges();
     }
@@ -949,8 +990,16 @@
   window.addEventListener('pointerup', finishGesture);
   window.addEventListener('pointercancel', finishGesture);
   viewport.addEventListener('lostpointercapture', finishGesture);
-  $('nodes').addEventListener('dblclick',e=>{const el=e.target.closest('.node');if(el&&!e.target.closest('.add-node'))startEdit(el.dataset.id);});
-  $('nodes').addEventListener('click',e=>{if(e.target.closest('.add-node')){const id=e.target.closest('.node').dataset.id;select(id);addNode(id);}});
+  $('nodes').addEventListener('dblclick',e=>{const el=e.target.closest('.node');if(el&&!e.target.closest('.add-node,.branch-toggle'))startEdit(el.dataset.id);});
+  $('nodes').addEventListener('click', e => {
+    const toggle = e.target.closest('[data-branch]');
+    if (toggle) activateBranchToggle(toggle, $('nodes'));
+    else if (e.target.closest('.add-node')) {
+      const id = e.target.closest('.node').dataset.id;
+      select(id);
+      addNode(id);
+    }
+  });
   $('nodes').addEventListener('focusin',e=>{if(!gesture&&e.target.classList.contains('node'))select(e.target.dataset.id);});
   viewport.addEventListener('wheel',e=>{e.preventDefault();if(gesture)return;const r=viewport.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.0015),{x:e.clientX-r.left,y:e.clientY-r.top});},{passive:false});
   function setPanel(value){panelOpen=value;document.body.classList.toggle('panel-hidden',!value);document.body.classList.toggle('panel-open',value);$('panelBtn').setAttribute('aria-pressed',String(value));if(!$('outlinePanel').hidden)renderOutline();}
@@ -970,13 +1019,29 @@
     function tree(parent) {
       const items = children.get(parent);
       if (!items?.length) return '';
-      return `<ul>${items.map(item => `<li>${itemButton(item)}${tree(item.id)}</li>`).join('')}</ul>`;
+      return `<ul>${items.map(item => {
+        const toggle = children.has(item.id) ? branchToggle(item) : '';
+        return `<li><div class="outline-branch-row">${itemButton(item)}${toggle}</div>${item.collapsed ? '' : tree(item.id)}</li>`;
+      }).join('')}</ul>`;
     }
     const groups = (children.get(null) || []).map(item => `<div class="outline-mind-map">${itemButton(item, true)}${tree(item.id)}</div>`);
     $('outlinePanel').innerHTML = `<h2>${esc(current.title)}</h2><div class="outline-tree">${groups.join('')}</div>`;
   }
   function setView(outline){$('outlinePanel').hidden=!outline;$('mapViewBtn').classList.toggle('active',!outline);$('outlineViewBtn').classList.toggle('active',outline);if(outline)renderOutline();}
-  $('outlinePanel').addEventListener('click',e=>{const target=e.target.closest('[data-outline]');if(target){const id=target.dataset.outline;select(id);setView(false);ensureVisible(node());startEdit(id);}});
+  $('outlinePanel').addEventListener('click', e => {
+    const toggle = e.target.closest('[data-branch]');
+    if (toggle) {
+      activateBranchToggle(toggle, $('outlinePanel'));
+      return;
+    }
+    const target = e.target.closest('[data-outline]');
+    if (!target) return;
+    const id = target.dataset.outline;
+    select(id);
+    setView(false);
+    ensureVisible(node());
+    startEdit(id);
+  });
   function dialog(title,sub,body){finishEdit();$('dialogContent').innerHTML=`<div class="dialog-head"><div><h2>${title}</h2>${sub?`<p>${sub}</p>`:''}</div><button class="icon-button" data-close aria-label="Close dialog">${icon('close')}</button></div><div class="dialog-body">${body}</div>`;if(!$('appDialog').open)$('appDialog').showModal();}
   function closeDialog(){$('appDialog').close();}
   $('appDialog').addEventListener('click',e=>{if(e.target.closest('[data-close]')||e.target===$('appDialog'))closeDialog();});
@@ -1219,7 +1284,8 @@
   });
   function shortcuts(){dialog('A few helpful shortcuts','',[['Add a child idea','Tab'],['Add a sibling idea','Enter'],['Edit selected idea','F2'],['Delete idea & its children','Delete'],['Undo','Ctrl Z'],['Redo','Ctrl Shift Z'],['Duplicate idea','Ctrl D'],['Pan the canvas','Space + drag'],['Select / pan tool','V / H'],['Fit map to screen','Ctrl 0'],['Exit focus mode','Esc']].map(([label,key])=>`<div class="shortcut-row"><span>${label}</span><kbd>${key}</kbd></div>`).join(''));}
   function exportSvg(){
-    const all=map().nodes,ds=all.map(n=>({...dimensions(n),x:n.x,y:n.y}));const minX=Math.min(...ds.map(n=>n.x-n.w/2))-45,minY=Math.min(...ds.map(n=>n.y-n.h/2))-45,width=Math.max(...ds.map(n=>n.x+n.w/2))-minX+45,height=Math.max(...ds.map(n=>n.y+n.h/2))-minY+45;
+    const all=visibleNodes(),ds=all.map(n=>({...dimensions(n),x:n.x,y:n.y}));const minX=Math.min(...ds.map(n=>n.x-n.w/2))-45,minY=Math.min(...ds.map(n=>n.y-n.h/2))-45,width=Math.max(...ds.map(n=>n.x+n.w/2))-minX+45,height=Math.max(...ds.map(n=>n.y+n.h/2))-minY+45;
+    const parents = new Set(map().nodes.map(n => n.parent));
     const colors = palettes[map().palette].colors;
     const byId = new Map(all.map(n => [n.id, n]));
     const edges = all.filter(n => n.parent !== null).map(n =>
@@ -1238,7 +1304,9 @@
         return `<tspan x="${labelX}" y="${y}">${esc(line)}</tspan>`;
       }).join('');
       const spark = isRoot ? `<path transform="translate(${iconX},${n.y-10.5}) scale(.875)" d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z" fill="none" stroke="${style.accent}" stroke-width="1.65" stroke-linejoin="round"/>` : '';
-      return `<rect x="${n.x-d.w/2}" y="${n.y-d.h/2}" width="${d.w}" height="${d.h}" rx="${radius}" fill="${style.background}" stroke="${style.border}"/>${spark}<text dominant-baseline="central" text-anchor="middle" font-family="${esc(style.family)}" font-size="${style.size}" fill="${style.ink}" font-weight="${style.weight}" font-style="${fontStyle}">${lines}</text>`;
+      const outline = !isRoot && n.collapsed && parents.has(n.id) ? `<rect x="${n.x-d.w/2-4}" y="${n.y-d.h/2-4}" width="${d.w+8}" height="${d.h+8}" rx="${radius+4}" fill="none" stroke="#53735d" stroke-dasharray="4 3" stroke-width="1.5"/>` : '';
+      const noteStyle = n.note?.trim() ? ' text-decoration="underline"' : '';
+      return `<rect x="${n.x-d.w/2}" y="${n.y-d.h/2}" width="${d.w}" height="${d.h}" rx="${radius}" fill="${style.background}" stroke="${style.border}"/>${outline}${spark}<text dominant-baseline="central" text-anchor="middle" font-family="${esc(style.family)}" font-size="${style.size}" fill="${style.ink}" font-weight="${style.weight}" font-style="${fontStyle}"${noteStyle}>${lines}</text>`;
     }).join('');
     return {svg:`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(width)}" height="${Math.ceil(height)}" viewBox="${minX} ${minY} ${width} ${height}"><title>${esc(map().title)}</title><rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="#fafbf8"/>${edges}${boxes}</svg>`,width:Math.ceil(width),height:Math.ceil(height)};
   }
@@ -1351,8 +1419,15 @@
     if(mod&&e.key.toLowerCase()==='d'){e.preventDefault();duplicate();return;}
     if(mod&&e.key==='0'){e.preventDefault();fit(true);return;}
     if(mod&&e.key.toLowerCase()==='s'){e.preventDefault();exportMap('json');return;}
-    if(e.target!==document.body&&!e.target.closest('.node')&&e.target!==$('viewport'))return;
-    if (e.key === 'Tab' && !e.shiftKey && node()) { e.preventDefault(); addNode(); }
+    if (e.target.closest('.branch-toggle') || (e.target!==document.body&&!e.target.closest('.node')&&e.target!==$('viewport')))return;
+    if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !mod && e.target.classList.contains('node')) {
+      const id = e.target.dataset.id;
+      if (setBranchCollapsed(id, e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        [...$('nodes').children].find(element => element.dataset.id === id)?.focus({ preventScroll: true });
+      }
+    }
+    else if (e.key === 'Tab' && !e.shiftKey && node()) { e.preventDefault(); addNode(); }
     else if (e.key === 'Enter' && node()) { e.preventDefault(); addNode(node().id, true); }
     else if (e.key === 'F2' && node()) { e.preventDefault(); startEdit(node().id); }
     else if ((e.key === 'Delete' || e.key === 'Backspace') && node()) { e.preventDefault(); deleteNode(); }

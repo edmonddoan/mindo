@@ -10,6 +10,8 @@ Hover over the canvas title to reveal the edit icon, then click the title to ren
 
 Adding or deleting an idea automatically spaces the branches around the central idea. Branches animate into place when you add an idea. Mindo respects your device's reduced motion setting. You can still drag ideas between changes, and Undo restores the previous ideas and their positions.
 
+Use the chevron on a non-root idea to collapse or expand its branch. A dashed outline marks a collapsed branch. Each branch remembers its own state, so opening a parent keeps its nested collapsed branches tucked away. Use Left or Right with the idea focused to collapse or expand it. PNG and SVG reflect the visible canvas, while editable exports and snapshot links keep every branch and its state.
+
 With the Select tool, drag a box from empty canvas to select every node it touches. Drag any selected node to move the group together, or click empty canvas to clear the selection. Use the Hand tool or hold Space while dragging to pan.
 
 Nodes resize as you edit their labels. Long labels wrap, and SVG and PNG exports use the same line breaks. On phones, the canvas tools move to the bottom. Select a node and tap the pencil to edit it.
@@ -18,7 +20,7 @@ Drag a canvas by its dotted handle in the sidebar. The row follows your pointer 
 
 Use the three-dot menu in the sidebar or My mind maps to favorite, remove, or rename a canvas. Removal asks for confirmation. Open Removed maps to restore a canvas, including after a reload in the same browser. My mind maps also contains Import canvas for editable JSON files.
 
-Use the palette selector above the canvas to choose Bright, Tropical, Jewel, Sunset, Electric, or Garden. New canvases use Bright by default. Open the Node style panel to pick an idea's font, weight, size, and text color. Two short lines at the bottom of a node indicate it has a note. These choices travel with an editable JSON export or snapshot link.
+Use the palette selector above the canvas to choose Bright, Tropical, Jewel, Sunset, Electric, or Garden. New canvases use Bright by default. Open the Node style panel to pick an idea's font, weight, size, and text color. A subtle underline marks an idea with a note. These choices travel with an editable JSON export or snapshot link.
 
 Snapshot links contain a complete copy of the current map, including notes. They require the recipient to have access to the app. This app does not provide real-time collaboration or cross-device synchronization.
 
