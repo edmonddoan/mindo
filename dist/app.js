@@ -248,11 +248,12 @@
       const d = dimensions(n, tier, style);
       const boxStyle = `left:${n.x-d.w/2}px;top:${n.y-d.h/2}px;width:${d.w}px;height:${d.h}px`;
       const themeStyle = `--node-bg:${style.background};--node-border:${style.border};--node-ink:${style.ink};--node-accent:${style.accent};--node-line-height:${d.lineHeight}px`;
+      const darkStyle = `--node-dark-bg:${style.darkBackground};--node-dark-border:${style.darkBorder};--node-dark-ink:${style.darkInk}`;
       const fontStyle = `font-family:${style.family};font-size:${style.size}px;font-weight:${style.weight};font-style:${style.italic ? 'italic' : 'normal'}`;
       const text = d.lines.map(line => `<span class="node-line">${esc(line)}</span>`).join('');
       const hasNote = Boolean(n.note?.trim());
       const canFold = !isRoot && parents.has(n.id);
-      return `<div class="node ${isRoot ? 'root-node' : isMain ? 'main-node' : ''} ${selection.has(n.id) ? 'selected' : ''} ${canFold && n.collapsed ? 'branch-collapsed' : ''} ${hasNote ? 'has-note' : ''} shape-${n.shape}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.text)}. ${hasNote ? 'Has a note. ' : ''}Double-click to edit" aria-pressed="${selection.has(n.id)}" ${canFold ? 'aria-keyshortcuts="ArrowLeft ArrowRight"' : ''} style="${boxStyle};${themeStyle};${fontStyle}">
+      return `<div class="node ${isRoot ? 'root-node' : isMain ? 'main-node' : ''} ${selection.has(n.id) ? 'selected' : ''} ${canFold && n.collapsed ? 'branch-collapsed' : ''} ${hasNote ? 'has-note' : ''} shape-${n.shape}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${esc(n.text)}. ${hasNote ? 'Has a note. ' : ''}Double-click to edit" aria-pressed="${selection.has(n.id)}" ${canFold ? 'aria-keyshortcuts="ArrowLeft ArrowRight"' : ''} style="${boxStyle};${themeStyle};${darkStyle};${fontStyle}">
         ${isRoot ? icon('spark','root-spark') : ''}<span class="node-text" ${hasNote ? 'title="Has a note"' : ''}>${text}</span>
         <button class="add-node" aria-label="Add child to ${esc(n.text)}" title="Add child idea">${icon('plus')}</button>
         ${canFold ? branchToggle(n) : ''}

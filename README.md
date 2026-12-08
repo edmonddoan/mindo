@@ -18,6 +18,8 @@ Nodes resize as you edit their labels. Long labels wrap, and SVG and PNG exports
 
 Drag a canvas by its dotted handle in the sidebar. The row follows your pointer while nearby rows make room. With the handle focused, use Up or Down to move it one place. Mindo remembers your order in this browser.
 
+Use **Dark mode** at the bottom of the sidebar to switch the workspace appearance. Mindo follows the system appearance until you make a choice and then saves your preference in this browser.
+
 Use the three-dot menu in the sidebar or My mind maps to favorite, remove, or rename a canvas. Removal asks for confirmation. Open Removed maps to restore a canvas, including after a reload in the same browser. My mind maps also contains Import canvas for editable JSON files.
 
 Use the palette selector above the canvas to choose Bright, Tropical, Jewel, Sunset, Electric, or Garden. New canvases use Bright by default. Open the Node style panel to pick an idea's font, weight, size, and text color. A subtle underline marks an idea with a note. These choices travel with an editable JSON export or snapshot link.

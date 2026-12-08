@@ -23,6 +23,21 @@
     return `#${parts.join('')}`;
   }
 
+  function luminance(hex) {
+    const channels = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255);
+    const [red, green, blue] = channels.map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
+    return .2126 * red + .7152 * green + .0722 * blue;
+  }
+
+  function darkTextColor(custom, background) {
+    const defaultInk = '#f0f6f2';
+    if (!custom) return defaultInk;
+    const minimum = (luminance(background) + .05) * 4.5 - .05;
+    if (luminance(custom) >= minimum) return custom;
+    const softened = mix(custom, '#ffffff', .66);
+    return luminance(softened) >= minimum ? softened : defaultInk;
+  }
+
   function makePalette(name, entries, rootShade = '#1a2831') {
     const colors = Object.fromEntries(entries.map(([label, color], index) => [colorSlots[index], {
       label,
@@ -32,6 +47,9 @@
       line: color,
       chip: mix(color, '#ffffff', .13),
       rootBg: mix(color, rootShade, .66),
+      darkBg: mix(color, '#182522', .79),
+      darkRootBg: mix(color, rootShade, .68),
+      darkBorder: mix(color, '#182522', .44),
     }]));
     return { name, colors };
   }
@@ -96,10 +114,14 @@
     const isRoot = node.parent === null;
     const background = isRoot ? colors.rootBg : colors.bg;
     const paletteInk = isRoot ? '#ffffff' : colors.ink;
+    const darkBackground = isRoot ? colors.darkRootBg : colors.darkBg;
     return {
       background,
       border: isRoot ? mix(background, '#000000', .16) : colors.border,
       ink: node.textColor || paletteInk,
+      darkBackground,
+      darkBorder: colors.darkBorder,
+      darkInk: darkTextColor(node.textColor, darkBackground),
       paletteInk,
       line: colors.line,
       accent: isRoot ? mix(colors.chip, '#ffffff', .45) : colors.line,

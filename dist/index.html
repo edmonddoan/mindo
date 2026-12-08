@@ -5,11 +5,13 @@
   <meta name="theme-color" content="#315c48">
   <meta name="description" content="A little space for your next big idea. Create, connect, and organize your thoughts with Mindo.">
   <title>Mindo — Your ideas, connected</title>
+  <script src="theme.js"></script>
   <link rel="icon" type="image/svg+xml" href="mindo-monogram.svg">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="map-style.css">
   <link rel="stylesheet" href="workspace.css">
   <link rel="stylesheet" href="responsive.css">
+  <link rel="stylesheet" href="theme.css">
 </head>
 <body>
   <svg class="icon-defs" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -41,6 +43,7 @@
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3.5"/></symbol>
     <symbol id="i-grip" viewBox="0 0 24 24"><path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.2"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20.9 13.3a8.8 8.8 0 0 1-10.2-10.2A9 9 0 1 0 20.9 13.3Z"/></symbol>
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6Z"/></symbol>
   </defs></svg>
   <aside class="sidebar" id="sidebar">
@@ -53,7 +56,12 @@
     <div class="recent-head"><div class="nav-label" id="sidebarMapsHeading">CANVASES</div></div>
     <div id="recentMaps" class="recent-maps" role="group" aria-labelledby="sidebarMapsHeading"></div>
     <span class="sidebar-order-status" id="sidebarOrderStatus" role="status"></span>
-    <div class="sidebar-bottom"><button class="help-button" id="helpBtn"><svg class="icon"><use href="#i-key"/></svg>Keyboard shortcuts<span>?</span></button></div>
+    <div class="sidebar-bottom">
+      <button type="button" class="theme-toggle" id="themeToggle" aria-pressed="false">
+        <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>Dark mode<span class="theme-switch" aria-hidden="true"></span>
+      </button>
+      <button class="help-button" id="helpBtn"><svg class="icon"><use href="#i-key"/></svg>Keyboard shortcuts<span>?</span></button>
+    </div>
   </aside>
   <main class="main">
     <header class="topbar">
